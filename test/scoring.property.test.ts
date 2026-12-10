@@ -141,3 +141,20 @@ test("property: decodeEntities never leaves a bare ampersand-entity it claims to
     { numRuns: RUNS }
   );
 });
+
+test("property: decodeEntities never throws on arbitrary numeric references", () => {
+  fc.assert(
+    fc.property(
+      fc.oneof(
+        fc.nat().map((n) => `&#${n};`),
+        fc.bigInt({ min: 0n, max: 2n ** 70n }).map((n) => `&#${n};`),
+        fc.bigInt({ min: 0n, max: 2n ** 70n }).map((n) => `&#x${n.toString(16)};`)
+      ),
+      (entity) => {
+        decodeEntities(entity);
+        return true;
+      }
+    ),
+    { numRuns: RUNS }
+  );
+});
