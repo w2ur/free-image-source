@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findFreeImage } from "../src/index.js";
+import { commonsApi, type ApiContext } from "../src/api.js";
 import { createFetchStub, imageInfoPage, USER_AGENT, type FetchRoute } from "./helpers.js";
 
 const searchRoute = (over: Partial<FetchRoute> = {}): FetchRoute => ({
@@ -18,6 +19,21 @@ const searchRoute = (over: Partial<FetchRoute> = {}): FetchRoute => ({
   },
   ...over,
 });
+
+// Drives the transport directly with a 1 ms backoff base, so retry tests assert
+// attempt counts without sleeping through the real 1 s/2 s/4 s floor.
+const callApi = (fetch: typeof globalThis.fetch, maxRetries: number) => {
+  const ctx: ApiContext = {
+    userAgent: USER_AGENT,
+    fetch,
+    wikipediaApi: "https://en.wikipedia.org/w/api.php",
+    commonsApi: "https://commons.wikimedia.org/w/api.php",
+    timeoutMs: 0,
+    maxRetries,
+    backoffBaseMs: 1,
+  };
+  return commonsApi(ctx, { generator: "search" });
+};
 
 const find = (fetch: typeof globalThis.fetch, extra = {}) =>
   findFreeImage("eddystone", "Eddystone Lighthouse", {
@@ -54,11 +70,10 @@ test("a 429 is retried, honouring Retry-After, and then succeeds", async () => {
     searchRoute({ statuses: [429, 200], headers: { "retry-after": "0" } }),
   ]);
 
-  const result = await find(stub.fetch, { maxRetries: 2 });
+  const body = await callApi(stub.fetch, 2);
 
   assert.equal(stub.calls.length, 2, "expected one retry after the 429");
-  assert.ok(result);
-  assert.equal(result.attribution.fileTitle, "File:Eddystone_Lighthouse.jpg");
+  assert.ok(body);
 });
 
 test("a maxlag error arrives as HTTP 200 and is still retried", async () => {
@@ -84,9 +99,9 @@ test("a maxlag error arrives as HTTP 200 and is still retried", async () => {
     }),
   ]);
 
-  const result = await find(stub.fetch, { maxRetries: 2 });
+  const body = await callApi(stub.fetch, 2);
   assert.equal(stub.calls.length, 2);
-  assert.ok(result);
+  assert.ok(body);
 });
 
 test("retries are bounded and the last error surfaces", async () => {
@@ -95,7 +110,7 @@ test("retries are bounded and the last error surfaces", async () => {
   ]);
 
   await assert.rejects(
-    () => find(stub.fetch, { maxRetries: 2 }),
+    () => callApi(stub.fetch, 2),
     /Wikimedia API 503/
   );
   assert.equal(stub.calls.length, 3, "initial attempt plus two retries");

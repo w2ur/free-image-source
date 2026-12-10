@@ -14,6 +14,8 @@ export interface ApiContext {
   commonsApi: string;
   timeoutMs: number;
   maxRetries: number;
+  /** Base of the exponential retry backoff, in ms. Internal: tests shrink it; findFreeImage never sets it. */
+  backoffBaseMs?: number;
   signal?: AbortSignal;
 }
 
@@ -80,8 +82,8 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 class PermanentApiError extends Error {}
 
 /** Seconds to wait, from a `Retry-After` header that may be seconds or a date. */
-function retryAfterMs(header: string | null, attempt: number): number {
-  const backoff = Math.min(1000 * 2 ** attempt, 8000);
+function retryAfterMs(header: string | null, attempt: number, baseMs = 1000): number {
+  const backoff = Math.min(baseMs * 2 ** attempt, 8 * baseMs);
   if (!header) return backoff;
   const seconds = Number(header);
   if (Number.isFinite(seconds)) return Math.max(seconds * 1000, backoff);
@@ -126,7 +128,7 @@ async function apiCall(
       if (res.status === 429 || res.status === 503) {
         lastError = new Error(`Wikimedia API ${res.status}: ${res.statusText}`);
         if (attempt === ctx.maxRetries) break;
-        await sleep(retryAfterMs(res.headers.get("retry-after"), attempt), ctx.signal);
+        await sleep(retryAfterMs(res.headers.get("retry-after"), attempt, ctx.backoffBaseMs), ctx.signal);
         continue;
       }
 
@@ -140,7 +142,7 @@ async function apiCall(
       if (body.error?.code === "maxlag") {
         lastError = new Error(`Wikimedia API maxlag: ${body.error.info ?? "replication lag"}`);
         if (attempt === ctx.maxRetries) break;
-        await sleep(retryAfterMs(res.headers.get("retry-after"), attempt), ctx.signal);
+        await sleep(retryAfterMs(res.headers.get("retry-after"), attempt, ctx.backoffBaseMs), ctx.signal);
         continue;
       }
 
@@ -152,7 +154,7 @@ async function apiCall(
       if (err instanceof PermanentApiError) throw err;
       lastError = err;
       if (attempt === ctx.maxRetries) break;
-      await sleep(retryAfterMs(null, attempt), ctx.signal);
+      await sleep(retryAfterMs(null, attempt, ctx.backoffBaseMs), ctx.signal);
     } finally {
       done();
     }
