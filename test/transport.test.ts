@@ -116,6 +116,30 @@ test("retries are bounded and the last error surfaces", async () => {
   assert.equal(stub.calls.length, 3, "initial attempt plus two retries");
 });
 
+// The tests above drive commonsApi directly, so they cannot see whether
+// findFreeImage hands options.maxRetries to the transport. These two pin that
+// wiring end to end: one sleeps a single real backoff (about 1 s), the other none.
+test("findFreeImage passes maxRetries through: one retry, then the verified result", async () => {
+  const stub = createFetchStub([
+    searchRoute({ statuses: [429, 200], headers: { "retry-after": "0" } }),
+  ]);
+
+  const result = await find(stub.fetch, { maxRetries: 1 });
+
+  assert.equal(stub.calls.length, 2, "expected exactly one retry after the 429");
+  assert.ok(result);
+  assert.equal(result.attribution.fileTitle, "File:Eddystone_Lighthouse.jpg");
+});
+
+test("findFreeImage passes maxRetries: 0 through rather than falling back to the default", async () => {
+  const stub = createFetchStub([
+    searchRoute({ status: 503, headers: { "retry-after": "0" } }),
+  ]);
+
+  await assert.rejects(() => find(stub.fetch, { maxRetries: 0 }), /Wikimedia API 503/);
+  assert.equal(stub.calls.length, 1, "maxRetries: 0 must mean no retry");
+});
+
 test("a hung request is aborted by timeoutMs rather than hanging the caller", async () => {
   const stub = createFetchStub([searchRoute({ hang: true })]);
 
