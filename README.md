@@ -3,8 +3,8 @@ name: "Free Image Source"
 tagline_fr: "Ne publiez jamais une image dont vous n'avez pas vérifié la licence."
 tagline_en: "Never publish an image whose license you haven't verified."
 about_en: "Find a freely-licensed image on Wikimedia Commons for anything, with the attribution needed to publish it. Zero dependencies, TypeScript, ESM."
-facts_fr: "3 stratégies de recherche, 6 licences autorisées, 46 tests sans réseau."
-facts_en: "3 search strategies, 6 allowed licenses, 46 tests that never touch the network."
+facts_fr: "3 stratégies de recherche, 6 licences autorisées, 51 tests sans réseau."
+facts_en: "3 search strategies, 6 allowed licenses, 51 tests that never touch the network."
 -->
 
 # Free Image Source
