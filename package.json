@@ -1,6 +1,6 @@
 {
   "name": "free-image-source",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Find a freely-licensed Wikimedia image for anything, with the attribution needed to publish it. Zero dependencies.",
   "type": "module",
   "license": "MIT",
